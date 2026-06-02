@@ -1,98 +1,213 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { listProducts } from '@/api/products';
+import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { Product } from '@/types/product';
+import { formatPrice } from '@/utils/format-price';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+export default function ProductsScreen() {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
+  async function fetchProducts() {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const data = await listProducts();
+
+      setProducts(data);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Erro ao carregar produtos');
+    } finally {
+      setLoading(false);
+    }
   }
-  if (Device.isDevice) {
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchProducts();
+    }, [])
+  );
+
+  if (loading) {
     return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
+      <SafeAreaView style={styles.center}>
+        <AnimatedSplashOverlay />
+        <ActivityIndicator color="#a7f3d0" />
+      </SafeAreaView>
     );
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
+  if (error) {
+    return (
+      <SafeAreaView style={styles.center}>
+        <AnimatedSplashOverlay />
+        <Text style={styles.error}>{error}</Text>
       </SafeAreaView>
-    </ThemedView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <AnimatedSplashOverlay />
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.title}>Amazon Price Tracker</Text>
+          <Text style={styles.subtitle}>Produtos monitorados</Text>
+        </View>
+        <Pressable
+          style={styles.addButton}
+          onPress={() => router.push('/new-product')}>
+          <Text style={styles.addButtonText}>+ Novo</Text>
+        </Pressable>
+      </View>
+
+      <FlatList
+        data={products}
+        keyExtractor={(item) => String(item.id)}
+        contentContainerStyle={styles.list}
+        renderItem={({ item }) => (
+          <Pressable
+            style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+            onPress={() =>
+              router.push({
+                pathname: '/product/[asin]',
+                params: { asin: item.asin },
+              })
+            }>
+            {item.image_url ? (
+              <Image source={{ uri: item.image_url }} style={styles.image} />
+            ) : (
+              <View style={styles.placeholder} />
+            )}
+
+            <View style={styles.info}>
+              <Text style={styles.productTitle} numberOfLines={2}>
+                {item.title ?? item.asin}
+              </Text>
+
+              <Text style={styles.asin}>{item.asin}</Text>
+
+              <View style={styles.priceRow}>
+                <Text style={styles.price}>
+                  Atual: {formatPrice(item.last_price)}
+                </Text>
+
+                <Text style={styles.target}>
+                  Alvo: {formatPrice(item.target_price)}
+                </Text>
+              </View>
+            </View>
+          </Pressable>
+        )}
+      />
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    padding: 20,
+    backgroundColor: '#111827',
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#111827',
+    gap: 12,
+  },
+  header: {
     flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 20,
+    gap: 12,
   },
   title: {
-    textAlign: 'center',
+    color: '#f9fafb',
+    fontSize: 28,
+    fontWeight: '700',
   },
-  code: {
-    textTransform: 'uppercase',
+  subtitle: {
+    color: '#9ca3af',
+    marginTop: 4,
   },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  addButton: {
+    backgroundColor: '#a7f3d0',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  addButtonText: {
+    color: '#111827',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  list: {
+    gap: 12,
+    paddingBottom: 20,
+  },
+  card: {
+    flexDirection: 'row',
+    gap: 12,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: '#1f2937',
+  },
+  cardPressed: {
+    opacity: 0.85,
+  },
+  image: {
+    width: 72,
+    height: 72,
+    borderRadius: 12,
+    backgroundColor: '#374151',
+  },
+  placeholder: {
+    width: 72,
+    height: 72,
+    borderRadius: 12,
+    backgroundColor: '#374151',
+  },
+  info: {
+    flex: 1,
+  },
+  productTitle: {
+    color: '#f9fafb',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  asin: {
+    color: '#9ca3af',
+    marginTop: 4,
+    fontSize: 12,
+  },
+  priceRow: {
+    marginTop: 8,
+    gap: 4,
+  },
+  price: {
+    color: '#a7f3d0',
+    fontWeight: '700',
+  },
+  target: {
+    color: '#c4b5fd',
+  },
+  error: {
+    color: '#fca5a5',
   },
 });
